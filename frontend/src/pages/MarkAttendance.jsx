@@ -1,0 +1,226 @@
+import { useState, useEffect } from "react";
+import api from "../api";
+import VideoUploader from "../components/VideoUploader";
+import JobStatus from "../components/JobStatus";
+import AttendanceTable from "../components/AttendanceTable";
+import useJobPoller from "../hooks/useJobPoller";
+
+const STEPS = ["Select Subject", "Upload Video", "Results"];
+
+export default function MarkAttendance() {
+  const [step, setStep] = useState(0);
+  const [subjects, setSubjects] = useState([]);
+  const [selectedSubjectId, setSelectedSubjectId] = useState(null);
+  const [videoFile, setVideoFile] = useState(null);
+  const [jobId, setJobId] = useState(null);
+  const [session, setSession] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState(null);
+
+  const { job } = useJobPoller(step === 1 ? jobId : null);
+
+  useEffect(() => {
+    api.getSubjects().then(setSubjects).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (job?.status === "done" && !session) {
+      api.getAttendanceByJob(job.id).then(data => {
+        setSession(data);
+        setStep(2);
+      }).catch(e => setError(e.message));
+    }
+  }, [job?.status]);
+
+  const handleUpload = async () => {
+    if (!videoFile || !selectedSubjectId) return;
+    setUploading(true);
+    setError(null);
+    try {
+      const j = await api.uploadAttendanceVideo(videoFile, selectedSubjectId);
+      setJobId(j.id);
+      setStep(1);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const selectedSubject = subjects.find(s => s.id === selectedSubjectId);
+  const studentsInSubject = selectedSubject
+    ? `Students registered for ${selectedSubject.name}`
+    : "Select a subject to continue";
+
+  const btnSt = (color) => ({
+    padding: "10px 20px", borderRadius: 8, cursor: "pointer",
+    background: `${color}20`, border: `1px solid ${color}55`,
+    color, fontSize: 12, letterSpacing: 0.5, transition: "all 0.2s"
+  });
+
+  return (
+    <div>
+      {/* Header */}
+      <div style={{ marginBottom: 36 }}>
+        <div style={{ fontSize: 10, letterSpacing: 6, color: "#4a4a7a", marginBottom: 8 }}>
+          PIPELINE
+        </div>
+        <h1 style={{ margin: 0, fontSize: 32, fontWeight: 700, color: "#e0e0ff" }}>
+          Mark Attendance
+        </h1>
+        <div style={{ color: "#4a4a7a", fontSize: 13, marginTop: 6 }}>
+          Upload class video → AI matches faces → Automatic attendance
+        </div>
+      </div>
+
+      {/* Step Indicator */}
+      <div style={{ display: "flex", alignItems: "center", marginBottom: 40 }}>
+        {STEPS.map((s, i) => (
+          <div key={i} style={{ display: "flex", alignItems: "center" }}>
+            <div style={{
+              width: 28, height: 28, borderRadius: "50%",
+              display: "flex", alignItems: "center", justifyContent: "center",
+              background: i < step ? "rgba(6,182,212,0.2)" : i === step ? "rgba(99,102,241,0.2)" : "transparent",
+              border: `1px solid ${i < step ? "#06b6d4" : i === step ? "#6366f1" : "#1e1e3a"}`,
+              color: i < step ? "#67e8f9" : i === step ? "#a5b4fc" : "#2a2a4a",
+              fontSize: 11, fontWeight: 700
+            }}>
+              {i < step ? "✓" : i + 1}
+            </div>
+            <span style={{
+              marginLeft: 8, fontSize: 12, marginRight: 8,
+              color: i === step ? "#c8c8e8" : "#4a4a7a"
+            }}>{s}</span>
+            {i < STEPS.length - 1 && (
+              <div style={{
+                width: 40, height: 1, margin: "0 8px",
+                background: i < step ? "#06b6d4" : "#1e1e3a"
+              }} />
+            )}
+          </div>
+        ))}
+      </div>
+
+      {error && (
+        <div style={{
+          padding: "12px 16px", marginBottom: 24,
+          background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.2)",
+          borderRadius: 8, color: "#fca5a5", fontSize: 13
+        }}>{error}</div>
+      )}
+
+      {/* Step 0: Select Subject + Upload */}
+      {step === 0 && (
+        <div style={{ maxWidth: 640 }}>
+          <div style={{ marginBottom: 28 }}>
+            <label style={{ fontSize: 11, letterSpacing: 2, color: "#4a4a7a", display: "block", marginBottom: 12 }}>
+              SELECT SUBJECT
+            </label>
+            {subjects.length === 0 ? (
+              <div style={{
+                padding: "20px", border: "1px solid #1e1e3a", borderRadius: 8,
+                color: "#4a4a7a", fontSize: 13
+              }}>
+                No subjects found. Please register students first.
+              </div>
+            ) : (
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {subjects.map(s => (
+                  <button
+                    key={s.id}
+                    onClick={() => setSelectedSubjectId(s.id)}
+                    style={{
+                      padding: "8px 16px", borderRadius: 6, cursor: "pointer",
+                      background: selectedSubjectId === s.id ? "rgba(6,182,212,0.15)" : "transparent",
+                      border: `1px solid ${selectedSubjectId === s.id ? "rgba(6,182,212,0.4)" : "#1e1e3a"}`,
+                      color: selectedSubjectId === s.id ? "#67e8f9" : "#6666aa",
+                      fontSize: 12, transition: "all 0.15s"
+                    }}
+                  >
+                    <span style={{ opacity: 0.5, marginRight: 6 }}>{s.code}</span>{s.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {selectedSubject && (
+            <div style={{
+              padding: "12px 16px", marginBottom: 24,
+              background: "rgba(6,182,212,0.05)", border: "1px solid rgba(6,182,212,0.15)",
+              borderRadius: 8, color: "#67e8f9", fontSize: 12
+            }}>
+              ◉ {studentsInSubject}
+            </div>
+          )}
+
+          <div style={{ marginBottom: 28 }}>
+            <label style={{ fontSize: 11, letterSpacing: 2, color: "#4a4a7a", display: "block", marginBottom: 12 }}>
+              UPLOAD CLASS VIDEO
+            </label>
+            <VideoUploader onFileSelected={setVideoFile} disabled={!selectedSubjectId} />
+          </div>
+
+          <button
+            onClick={handleUpload}
+            disabled={!videoFile || !selectedSubjectId || uploading}
+            style={{
+              ...btnSt("#06b6d4"),
+              padding: "14px 32px", fontSize: 13, width: "100%",
+              opacity: (!videoFile || !selectedSubjectId) ? 0.4 : 1,
+              cursor: (!videoFile || !selectedSubjectId) ? "not-allowed" : "pointer"
+            }}
+          >
+            {uploading ? "Uploading..." : "◉ Start Attendance Pipeline"}
+          </button>
+        </div>
+      )}
+
+      {/* Step 1: Processing */}
+      {step === 1 && (
+        <div style={{ maxWidth: 540 }}>
+          <div style={{ color: "#8888aa", fontSize: 13, marginBottom: 20 }}>
+            Processing attendance for{" "}
+            <span style={{ color: "#67e8f9" }}>{selectedSubject?.name}</span>.
+            Matching detected faces against registered students…
+          </div>
+          <JobStatus job={job} />
+          {job?.status === "failed" && (
+            <button onClick={() => { setStep(0); setJobId(null); }}
+              style={{ ...btnSt("#ef4444"), marginTop: 16 }}>
+              ← Try Again
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Step 2: Results */}
+      {step === 2 && session && (
+        <div>
+          <div style={{
+            display: "flex", alignItems: "center", justifyContent: "space-between",
+            marginBottom: 24
+          }}>
+            <div>
+              <div style={{ color: "#8888aa", fontSize: 13 }}>
+                Attendance for{" "}
+                <span style={{ color: "#67e8f9" }}>{selectedSubject?.name}</span>
+                {" "}·{" "}
+                <span style={{ color: "#c8c8e8" }}>{session.date}</span>
+              </div>
+            </div>
+            <button
+              onClick={() => {
+                setStep(0); setJobId(null); setSession(null); setVideoFile(null);
+              }}
+              style={btnSt("#06b6d4")}
+            >
+              New Session
+            </button>
+          </div>
+          <AttendanceTable session={session} jobId={jobId} />
+        </div>
+      )}
+    </div>
+  );
+}

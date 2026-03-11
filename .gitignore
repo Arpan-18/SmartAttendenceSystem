@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.env
+venv/
+.venv/
+
+# Models (too large for git)
+models/*.pt
+models/*.pth
+models/*.weights
+
+# Data / uploads / generated files
+data/
+*.db
+*.sqlite3
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+
+# Reports / logs
+*.xlsx
+*.log
+
+# OS
+.DS_Store
+Thumbs.db

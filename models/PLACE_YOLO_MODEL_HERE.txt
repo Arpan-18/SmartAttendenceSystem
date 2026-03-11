@@ -1,0 +1,8 @@
+Place your YOLO model file here, renamed to:
+
+    yolo.pt
+
+Example:
+    cp /path/to/yolov8l-face_2.pt models/yolo.pt
+
+This is the model referenced in config.py as YOLO_MODEL_PATH.

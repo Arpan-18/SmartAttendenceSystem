@@ -1,0 +1,23 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# System deps for OpenCV + DeepFace
+RUN apt-get update && apt-get install -y \
+    libglib2.0-0 libsm6 libxext6 libxrender-dev libgomp1 \
+    ffmpeg libgl1-mesa-glx \
+    && rm -rf /var/lib/apt/lists/*
+
+# Python deps
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# App code
+COPY backend/ ./backend/
+
+# Create data directories
+RUN mkdir -p data/uploads data/faces data/faces_filtered \
+    data/embeddings data/clusters data/registered_embeddings \
+    data/attendance_reports models
+
+EXPOSE 8000

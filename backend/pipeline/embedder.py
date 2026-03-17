@@ -34,6 +34,13 @@ def generate_embeddings(
         if f.lower().endswith((".jpg", ".jpeg", ".png"))
     ])
 
+    # Safety cap: VGG-Face internally allocates an N×N×4096 matrix.
+    # 600 faces → ~5.5 GiB (fine); 1300 faces → 25.9 GiB (OOM crash).
+    MAX_FACES = 600
+    if len(files) > MAX_FACES:
+        step = len(files) / MAX_FACES
+        files = [files[int(i * step)] for i in range(MAX_FACES)]
+
     total      = len(files)
     embeddings = {}
     errors     = 0

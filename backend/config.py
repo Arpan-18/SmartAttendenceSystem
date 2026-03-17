@@ -22,13 +22,13 @@ for d in [UPLOADS_DIR, FACES_DIR, FACES_FILTERED_DIR, EMBEDDINGS_DIR,
     d.mkdir(parents=True, exist_ok=True)
 
 # Frame extraction
-FRAME_SAMPLE_RATE = 5
+FRAME_SAMPLE_RATE = 10   # doubled from 5 → fewer frames → fewer crops → less RAM
 
 # Face filtering — matched to teacher's notebook (cell 9)
 # is_small threshold = 20px, is_blurred threshold = 50
 # Teacher does NOT use brightness/variance/aspect checks — removed.
-MIN_FACE_SIZE  = 20      # was 80 — over-filtering was the cause of "13 faces"
-BLUR_THRESHOLD = 50.0    # was 200 — over-filtering was the cause of "13 faces"
+MIN_FACE_SIZE  = 40      # 20→40: removes tiny/partial detections without losing real faces
+BLUR_THRESHOLD = 80.0    # 50→80: removes more blurry crops; real faces are sharp enough
 
 # YOLO / DeepFace
 YOLO_CONF      = 0.5

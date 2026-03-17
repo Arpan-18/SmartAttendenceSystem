@@ -17,9 +17,7 @@ services:
 
   # ── FastAPI Backend ─────────────────────────────────────────────────────────
   backend:
-    build:
-      context: .
-      dockerfile: Dockerfile.backend
+    image: arpan333/smart-attendance-backend:latest
     restart: always
     ports:
       - "8000:8000"
@@ -37,9 +35,7 @@ services:
 
   # ── Celery Worker ────────────────────────────────────────────────────────────
   worker:
-    build:
-      context: .
-      dockerfile: Dockerfile.backend
+    image: arpan333/smart-attendance-backend:latest
     restart: always
     volumes:
       - ./data:/app/data
@@ -55,9 +51,7 @@ services:
 
   # ── React Frontend ──────────────────────────────────────────────────────────
   frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile.frontend
+    image: arpan333/smart-attendance-frontend:latest
     restart: always
     ports:
       - "3000:80"

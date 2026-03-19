@@ -108,3 +108,18 @@ def get_stats(db: Session = Depends(get_db)):
         "total_sessions": total_sessions,
         "last_session_date": last_session.date.isoformat() if last_session else None
     }
+
+
+@router.put("/students/{student_id}", response_model=StudentOut)
+def update_student(student_id: int, body: dict, db: Session = Depends(get_db)):
+    """Update student name and/or roll_no."""
+    s = db.query(Student).filter(Student.id == student_id).first()
+    if not s:
+        raise HTTPException(404, "Student not found")
+    if "name" in body and body["name"].strip():
+        s.name = body["name"].strip()
+    if "roll_no" in body and body["roll_no"].strip():
+        s.roll_no = body["roll_no"].strip()
+    db.commit()
+    db.refresh(s)
+    return s

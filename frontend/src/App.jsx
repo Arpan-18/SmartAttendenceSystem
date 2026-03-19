@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import AuthPage from "./pages/AuthPage";
 import StudentDashboard from "./pages/StudentDashboard";
@@ -6,6 +6,7 @@ import Dashboard from "./pages/Dashboard";
 import RegisterStudents from "./pages/RegisterStudents";
 import MarkAttendance from "./pages/MarkAttendance";
 import StudentsPage from "./pages/StudentsPage";
+import api from "./api";
 
 const NAV_ITEMS = [
   { id: "dashboard",  label: "Dashboard",        icon: "⬡" },
@@ -18,13 +19,66 @@ function TeacherApp() {
   const { user, logout } = useAuth();
   const [page, setPage] = useState("dashboard");
 
+  // ── Global registration state lifted here so it survives page navigation ──
+  const [regJobId, setRegJobId]     = useState(null);
+  const [regJobStatus, setRegJobStatus] = useState(null); // "processing"|"done"|"failed"
+  const [regSubjectName, setRegSubjectName] = useState("");
+  const pollRef = useRef(null);
+
+  // Poll registration job even when user navigates away
+  useEffect(() => {
+    if (!regJobId || regJobStatus === "done" || regJobStatus === "failed") {
+      clearInterval(pollRef.current);
+      return;
+    }
+    clearInterval(pollRef.current);
+    pollRef.current = setInterval(async () => {
+      try {
+        const j = await api.getJob(regJobId);
+        setRegJobStatus(j.status);
+        if (j.status === "done" || j.status === "failed") {
+          clearInterval(pollRef.current);
+        }
+      } catch {}
+    }, 3000);
+    return () => clearInterval(pollRef.current);
+  }, [regJobId, regJobStatus]);
+
+  const isRegistering = regJobId && regJobStatus === "processing";
+
+  const handleNavigate = (id) => {
+    // Block attendance if registration is running
+    if (id === "attendance" && isRegistering) return;
+    setPage(id);
+  };
+
+  const handleRegStart = (jobId, subjectName) => {
+    setRegJobId(jobId);
+    setRegJobStatus("processing");
+    setRegSubjectName(subjectName);
+  };
+
+  const handleRegCancel = () => {
+    clearInterval(pollRef.current);
+    setRegJobId(null);
+    setRegJobStatus(null);
+    setRegSubjectName("");
+  };
+
   const renderPage = () => {
     switch (page) {
-      case "dashboard":  return <Dashboard onNavigate={setPage} />;
-      case "register":   return <RegisterStudents />;
+      case "dashboard":  return <Dashboard onNavigate={handleNavigate} />;
+      case "register":
+        return <RegisterStudents
+          globalJobId={regJobId}
+          globalJobStatus={regJobStatus}
+          onJobStart={handleRegStart}
+          onJobCancel={handleRegCancel}
+          onJobDone={() => setRegJobStatus("done")}
+        />;
       case "attendance": return <MarkAttendance />;
       case "students":   return <StudentsPage />;
-      default:           return <Dashboard onNavigate={setPage} />;
+      default:           return <Dashboard onNavigate={handleNavigate} />;
     }
   };
 
@@ -37,7 +91,6 @@ function TeacherApp() {
         flexDirection: "column", padding: "32px 0", position: "fixed",
         top: 0, left: 0, zIndex: 100
       }}>
-        {/* Logo */}
         <div style={{ padding: "0 28px 40px" }}>
           <div style={{ fontSize: 11, letterSpacing: 6, color: "#4a4a7a", marginBottom: 8 }}>SYSTEM</div>
           <div style={{ fontSize: 20, fontWeight: 700, color: "#e0e0ff", letterSpacing: 1, lineHeight: 1.2 }}>
@@ -56,26 +109,48 @@ function TeacherApp() {
         {/* Nav */}
         <div style={{ flex: 1, padding: "0 16px" }}>
           {NAV_ITEMS.map(item => {
-            const active = page === item.id;
+            const active  = page === item.id;
+            const blocked = item.id === "attendance" && isRegistering;
             return (
-              <button key={item.id} onClick={() => setPage(item.id)} style={{
-                display: "flex", alignItems: "center", gap: 12,
-                width: "100%", padding: "12px 16px", marginBottom: 4,
-                background: active ? "rgba(99,102,241,0.15)" : "transparent",
-                border: active ? "1px solid rgba(99,102,241,0.3)" : "1px solid transparent",
-                borderRadius: 8, cursor: "pointer", textAlign: "left",
-                color: active ? "#a5b4fc" : "#4a4a7a",
-                fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, fontWeight: active ? 600 : 400,
-                transition: "all 0.15s"
-              }}>
-                <span style={{ fontSize: 16 }}>{item.icon}</span>
-                {item.label}
-              </button>
+              <div key={item.id} style={{ position: "relative", marginBottom: 4 }}>
+                <button onClick={() => handleNavigate(item.id)} style={{
+                  display: "flex", alignItems: "center", gap: 12,
+                  width: "100%", padding: "12px 16px",
+                  background: active ? "rgba(99,102,241,0.15)" : "transparent",
+                  border: active ? "1px solid rgba(99,102,241,0.3)" : "1px solid transparent",
+                  borderRadius: 8, cursor: blocked ? "not-allowed" : "pointer", textAlign: "left",
+                  color: blocked ? "#2a2a4a" : active ? "#a5b4fc" : "#4a4a7a",
+                  fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, fontWeight: active ? 600 : 400,
+                  opacity: blocked ? 0.5 : 1, transition: "all 0.15s"
+                }}>
+                  <span style={{ fontSize: 16 }}>{item.icon}</span>
+                  {item.label}
+                  {blocked && <span style={{ marginLeft: "auto", fontSize: 9, color: "#f59e0b" }}>LOCKED</span>}
+                </button>
+              </div>
             );
           })}
         </div>
 
-        {/* Sign out */}
+        {/* Active registration banner in sidebar */}
+        {isRegistering && (
+          <div style={{
+            margin: "0 16px 16px", padding: "10px 12px",
+            background: "rgba(99,102,241,0.1)", border: "1px solid rgba(99,102,241,0.3)",
+            borderRadius: 8
+          }}>
+            <div style={{ color: "#a5b4fc", fontSize: 10, letterSpacing: 1, marginBottom: 4 }}>
+              ⟳ REGISTERING
+            </div>
+            <div style={{ color: "#6a6a9a", fontSize: 10 }}>{regSubjectName}</div>
+            <button onClick={handleRegCancel} style={{
+              marginTop: 8, padding: "4px 10px", width: "100%",
+              background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.3)",
+              borderRadius: 4, color: "#fca5a5", fontSize: 10, cursor: "pointer"
+            }}>Cancel</button>
+          </div>
+        )}
+
         <div style={{ padding: "0 16px" }}>
           <button onClick={logout} style={{
             display: "flex", alignItems: "center", gap: 10,
@@ -83,14 +158,31 @@ function TeacherApp() {
             background: "transparent", border: "1px solid #1e1e2e",
             borderRadius: 8, cursor: "pointer", color: "#4a4a6a",
             fontFamily: "inherit", fontSize: 12
-          }}>
-            ⇥ Sign Out
-          </button>
+          }}>⇥ Sign Out</button>
         </div>
       </nav>
 
-      {/* Main */}
       <main style={{ marginLeft: 240, flex: 1, padding: 32 }}>
+        {/* Banner shown on non-register pages when registration is running */}
+        {isRegistering && page !== "register" && (
+          <div style={{
+            marginBottom: 20, padding: "12px 20px",
+            background: "rgba(99,102,241,0.1)", border: "1px solid rgba(99,102,241,0.3)",
+            borderRadius: 8, display: "flex", alignItems: "center", gap: 12
+          }}>
+            <span style={{ color: "#a5b4fc", fontSize: 13 }}>⟳ Registration running for <strong>{regSubjectName}</strong></span>
+            <button onClick={() => setPage("register")} style={{
+              marginLeft: "auto", padding: "4px 12px",
+              background: "rgba(99,102,241,0.2)", border: "1px solid rgba(99,102,241,0.4)",
+              borderRadius: 4, color: "#a5b4fc", fontSize: 11, cursor: "pointer"
+            }}>View Progress</button>
+            <button onClick={handleRegCancel} style={{
+              padding: "4px 12px", background: "rgba(239,68,68,0.1)",
+              border: "1px solid rgba(239,68,68,0.3)",
+              borderRadius: 4, color: "#fca5a5", fontSize: 11, cursor: "pointer"
+            }}>Cancel</button>
+          </div>
+        )}
         {renderPage()}
       </main>
     </div>
@@ -99,7 +191,6 @@ function TeacherApp() {
 
 function AppRouter() {
   const { user } = useAuth();
-
   if (!user) return <AuthPage />;
   if (user.role === "student") return <StudentDashboard />;
   return <TeacherApp />;
@@ -107,8 +198,6 @@ function AppRouter() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <AppRouter />
-    </AuthProvider>
+    <AuthProvider><AppRouter /></AuthProvider>
   );
 }

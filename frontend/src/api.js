@@ -50,6 +50,7 @@ export const api = {
   deleteSubject: (id)     => request("DELETE", `/subjects/${id}`),
   getStudents:   (sid)    => request("GET", `/students${sid ? `?subject_id=${sid}` : ""}`),
   deleteStudent: (id)     => request("DELETE", `/students/${id}`),
+  updateStudent: (id, data) => request("PUT", `/students/${id}`, data),
   studentFaceUrl: (id)    => `${BASE_URL}/students/${id}/face`,
 
   // ── Jobs ──────────────────────────────────────────────────────────────────

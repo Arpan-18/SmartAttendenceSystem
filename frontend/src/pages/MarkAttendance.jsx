@@ -28,6 +28,13 @@ export default function MarkAttendance() {
       api.getAttendanceByJob(job.id).then(data => {
         setSession(data);
         setStep(2);
+        // Auto-download Excel report
+        const link = document.createElement("a");
+        link.href = api.downloadReport(job.id);
+        link.download = `attendance_${new Date().toISOString().slice(0,10)}.xlsx`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
       }).catch(e => setError(e.message));
     }
   }, [job?.status]);

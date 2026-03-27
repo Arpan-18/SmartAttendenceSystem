@@ -50,7 +50,9 @@ NOISE_REMOVAL_MAX_DIST        = 5.0
 NOISE_REMOVAL_STEP            = 0.05
 
 # Attendance matching
-SIMILARITY_THRESHOLD = 0.35
+# Primary threshold for cosine similarity match
+# A hard 50% post-filter is also applied in tasks.py
+SIMILARITY_THRESHOLD = 0.50
 
 REDIS_URL    = os.getenv("REDIS_URL",    "redis://localhost:6379/0")
 DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{BASE_DIR}/smart_attendance.db")

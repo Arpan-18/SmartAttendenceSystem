@@ -140,7 +140,7 @@ def cluster_faces(
     # datasets (5000+ faces) causes memory crash and browser freeze.
     # Threshold: skip for datasets > 2000 faces and let DBSCAN's -1 labels
     # handle noise instead (which it does well with correlation metric).
-    NR_THRESHOLD = 2000
+    NR_THRESHOLD = 0
 
     if n_total <= NR_THRESHOLD:
         if progress_callback:

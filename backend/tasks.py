@@ -83,7 +83,27 @@ def run_registration_pipeline(self, job_id: str):
         _update_job(db, job_id, status="processing", progress=0,
                     message="Starting pipeline...")
 
-        job_dir = str(UPLOADS_DIR / job_id)
+        # Rename folder from UUID → meaningful name: subjectcode_date_shortid
+        from backend.database import Subject as _Subject
+        _subj      = db.query(_Subject).filter(_Subject.id == job.subject_id).first()
+        _subj_code = (_subj.code if _subj else "unknown").replace(" ", "_")
+        _subj_name = (_subj.name if _subj else "unknown").replace(" ", "_")
+        _date_str  = date.today().strftime("%Y-%m-%d")
+        folder_name = f"{_subj_code}_{_date_str}_{job_id[:8]}"
+        old_job_dir = str(UPLOADS_DIR / job_id)
+        job_dir     = str(UPLOADS_DIR / folder_name)
+
+        # Rename the UUID folder that jobs.py created
+        if os.path.exists(old_job_dir) and not os.path.exists(job_dir):
+            os.rename(old_job_dir, job_dir)
+        elif not os.path.exists(job_dir):
+            os.makedirs(job_dir, exist_ok=True)
+
+        # Update video_path in DB so downstream steps find the video
+        new_video_path = job.video_path.replace(old_job_dir, job_dir)
+        job.video_path = new_video_path
+        db.commit()
+
         faces_dir      = os.path.join(job_dir, "faces")
         filtered_dir   = os.path.join(job_dir, "faces_filtered")
         emb_path       = os.path.join(job_dir, "embeddings.json")
@@ -144,13 +164,33 @@ def run_registration_pipeline(self, job_id: str):
             cluster_img_dir = os.path.join(clusters_vis_dir, f"cluster_{cid}")
             os.makedirs(cluster_img_dir, exist_ok=True)
 
-            face_web_paths = []
-            for fname in data["files"][:6]:
+            # Score all faces by sharpness + brightness, pick top 6 best quality
+            import cv2 as _cv2
+            import numpy as _np
+            scored = []
+            for fname in data["files"]:
                 src = os.path.join(filtered_dir, fname)
+                if not os.path.exists(src):
+                    continue
+                img = _cv2.imread(src, _cv2.IMREAD_GRAYSCALE)
+                if img is None:
+                    continue
+                sharpness  = _cv2.Laplacian(img, _cv2.CV_64F).var()
+                brightness = float(_np.mean(img))
+                # Penalise too dark (<50) or too bright (>210)
+                bright_ok  = 1.0 if 50 <= brightness <= 210 else 0.3
+                score      = sharpness * bright_ok
+                scored.append((score, fname, src))
+
+            # Sort descending by quality, take best 6
+            scored.sort(key=lambda x: x[0], reverse=True)
+            best_faces = scored[:6]
+
+            face_web_paths = []
+            for _, fname, src in best_faces:
                 dst = os.path.join(cluster_img_dir, fname)
-                if os.path.exists(src):
-                    shutil.copy(src, dst)
-                    face_web_paths.append(dst)
+                shutil.copy(src, dst)
+                face_web_paths.append(dst)
 
             db.add(ClusterResult(
                 job_id=job_id,
@@ -194,7 +234,24 @@ def run_attendance_pipeline(self, job_id: str):
         _update_job(db, job_id, status="processing", progress=0,
                     message="Starting pipeline...")
 
-        job_dir      = str(UPLOADS_DIR / job_id)
+        from backend.database import Subject as _Subject
+        _subj      = db.query(_Subject).filter(_Subject.id == job.subject_id).first()
+        _subj_code = (_subj.code if _subj else "unknown").replace(" ", "_")
+        _subj_name = (_subj.name if _subj else "unknown").replace(" ", "_")
+        _date_str  = date.today().strftime("%Y-%m-%d")
+        folder_name = f"{_subj_code}_{_date_str}_{job_id[:8]}"
+        old_job_dir = str(UPLOADS_DIR / job_id)
+        job_dir     = str(UPLOADS_DIR / folder_name)
+
+        if os.path.exists(old_job_dir) and not os.path.exists(job_dir):
+            os.rename(old_job_dir, job_dir)
+        elif not os.path.exists(job_dir):
+            os.makedirs(job_dir, exist_ok=True)
+
+        new_video_path = job.video_path.replace(old_job_dir, job_dir)
+        job.video_path = new_video_path
+        db.commit()
+
         faces_dir    = os.path.join(job_dir, "faces")
         filtered_dir = os.path.join(job_dir, "faces_filtered")
         emb_path     = os.path.join(job_dir, "embeddings.json")
@@ -273,14 +330,43 @@ def run_attendance_pipeline(self, job_id: str):
             ))
         db.commit()
 
-        # ── Step 7: Excel report ──────────────────────────────────────────────
-        update(95, "Generating Excel report...")
-        report_path = str(ATTENDANCE_REPORTS_DIR / f"attendance_{job_id}.xlsx")
+        # ── Step 7: Apply 50% similarity hard threshold ──────────────────────
+        # Any "present" student with similarity < 0.50 → forced absent
+        HARD_THRESHOLD = 0.50
+        for m in matches:
+            if m["status"] == "present" and (
+                m["similarity"] is None or m["similarity"] < HARD_THRESHOLD
+            ):
+                m["status"] = "absent"
+
+        # Re-save attendance records with corrected statuses
+        for m in matches:
+            record = db.query(AttendanceRecord).filter(
+                AttendanceRecord.session_id == session.id,
+                AttendanceRecord.student_id == m["student_id"]
+            ).first()
+            if record:
+                record.status = m["status"]
+        db.commit()
+
+        # ── Step 8: Excel report with face images ─────────────────────────────
+        from openpyxl.drawing.image import Image as XLImage
+        from PIL import Image as PILImage
+        import io
+
+        update(95, "Generating Excel report with face images...")
+        report_path = str(ATTENDANCE_REPORTS_DIR / f"{_subj_name}_{_date_str}.xlsx")
         wb = openpyxl.Workbook()
         ws = wb.active
         ws.title = "Attendance"
 
-        headers = ["Roll No.", "Name", "Status", "Similarity %"]
+        # Build a lookup: student_id → sample face path
+        student_face_map = {}
+        for s in registered:
+            if s.sample_face_path and os.path.exists(s.sample_face_path):
+                student_face_map[s.id] = s.sample_face_path
+
+        headers = ["Roll No.", "Name", "Face", "Status", "Similarity %"]
         hfill = PatternFill("solid", fgColor="1a1a2e")
         hfont = Font(color="FFFFFF", bold=True, size=12)
         for col, h in enumerate(headers, 1):
@@ -289,23 +375,48 @@ def run_attendance_pipeline(self, job_id: str):
             cell.font = hfont
             cell.alignment = Alignment(horizontal="center")
 
+        # Column widths
+        ws.column_dimensions["A"].width = 15
+        ws.column_dimensions["B"].width = 22
+        ws.column_dimensions["C"].width = 12
+        ws.column_dimensions["D"].width = 12
+        ws.column_dimensions["E"].width = 14
+
         matches.sort(key=lambda x: (0 if x["status"] == "present" else 1, x["roll_no"]))
         pfill = PatternFill("solid", fgColor="d4edda")
         afill = PatternFill("solid", fgColor="f8d7da")
+        ROW_HEIGHT = 55
 
         for row, m in enumerate(matches, 2):
-            sim_str = f"{m['similarity']*100:.1f}%" if m["similarity"] else "—"
-            fill = pfill if m["status"] == "present" else afill
-            for col, val in enumerate(
-                [m["roll_no"], m["name"], m["status"].title(), sim_str], 1
-            ):
-                cell = ws.cell(row=row, column=col, value=val)
-                cell.fill = fill
-                cell.alignment = Alignment(horizontal="center")
+            sim_pct = m["similarity"] * 100 if m["similarity"] else 0
+            sim_str = f"{sim_pct:.1f}%" if m["similarity"] else "—"
+            fill    = pfill if m["status"] == "present" else afill
 
-        for col in ws.columns:
-            ws.column_dimensions[col[0].column_letter].width = \
-                max(len(str(c.value or "")) for c in col) + 4
+            ws.cell(row=row, column=1, value=m["roll_no"]).fill = fill
+            ws.cell(row=row, column=2, value=m["name"]).fill    = fill
+            ws.cell(row=row, column=4, value=m["status"].title()).fill = fill
+            ws.cell(row=row, column=5, value=sim_str).fill      = fill
+            for col in [1, 2, 4, 5]:
+                ws.cell(row=row, column=col).alignment = Alignment(horizontal="center", vertical="center")
+
+            # Insert face image in column C
+            face_path = student_face_map.get(m["student_id"])
+            if face_path:
+                try:
+                    pil_img = PILImage.open(face_path).convert("RGB")
+                    pil_img.thumbnail((60, 60))
+                    img_bytes = io.BytesIO()
+                    pil_img.save(img_bytes, format="PNG")
+                    img_bytes.seek(0)
+                    xl_img = XLImage(img_bytes)
+                    xl_img.width  = 50
+                    xl_img.height = 50
+                    ws.add_image(xl_img, f"C{row}")
+                except Exception:
+                    ws.cell(row=row, column=3, value="—")
+
+            ws.row_dimensions[row].height = ROW_HEIGHT
+
         wb.save(report_path)
 
         present_count = sum(1 for m in matches if m["status"] == "present")

@@ -1,4 +1,4 @@
-const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const BASE_URL = "/api";
 
 function getToken() {
   return localStorage.getItem("sa_token");
@@ -28,30 +28,35 @@ async function request(method, path, body = null, isFormData = false) {
 }
 
 export const api = {
-  // ── Auth ──────────────────────────────────────────────────────────────────
-  signup: (name, email, password, role, roll_no) =>
-    request("POST", "/auth/signup", { name, email, password, role, roll_no }),
+  // ── Auth — Teacher ────────────────────────────────────────────────────────
+  signupTeacher: (name, email, password) =>
+    request("POST", "/auth/signup/teacher", { name, email, password }),
+  loginTeacher: (email, password) =>
+    request("POST", "/auth/login/teacher", { email, password }),
 
-  login: (email, password) => {
-    const fd = new FormData();
-    fd.append("username", email);
-    fd.append("password", password);
-    return request("POST", "/auth/login", fd, true);
-  },
+  // ── Auth — Student ─────────────────────────────────────────────────────────
+  signupStudent: (name, roll_no, password) =>
+    request("POST", "/auth/signup/student", { name, roll_no, password }),
+  loginStudent: (roll_no, password) =>
+    request("POST", "/auth/login/student", { roll_no, password }),
+
+  // ── OTP ────────────────────────────────────────────────────────────────────
+  verifyOtp: (user_id, otp) =>
+    request("POST", "/auth/verify-otp", { user_id, otp }),
+  resendOtp: (user_id) =>
+    request("POST", `/auth/resend-otp?user_id=${user_id}`),
 
   me: () => request("GET", "/auth/me"),
-
   studentStatus: () => request("GET", "/auth/student/status"),
 
   // ── Subjects & Students ───────────────────────────────────────────────────
-  getStats:      ()       => request("GET", "/stats"),
-  getSubjects:   ()       => request("GET", "/subjects"),
-  createSubject: (data)   => request("POST", "/subjects", data),
-  deleteSubject: (id)     => request("DELETE", `/subjects/${id}`),
-  getStudents:   (sid)    => request("GET", `/students${sid ? `?subject_id=${sid}` : ""}`),
-  deleteStudent: (id)     => request("DELETE", `/students/${id}`),
-  updateStudent: (id, data) => request("PUT", `/students/${id}`, data),
-  studentFaceUrl: (id)    => `${BASE_URL}/students/${id}/face`,
+  getStats: () => request("GET", "/stats"),
+  getSubjects: () => request("GET", "/subjects"),
+  createSubject: (data) => request("POST", "/subjects", data),
+  deleteSubject: (id) => request("DELETE", `/subjects/${id}`),
+  getStudents: (sid) => request("GET", `/students${sid ? `?subject_id=${sid}` : ""}`),
+  deleteStudent: (id) => request("DELETE", `/students/${id}`),
+  studentFaceUrl: (id) => `${BASE_URL}/students/${id}/face`,
 
   // ── Jobs ──────────────────────────────────────────────────────────────────
   uploadRegistrationVideo: (file, subject_id) => {
@@ -66,18 +71,19 @@ export const api = {
     fd.append("subject_id", subject_id);
     return request("POST", "/jobs/upload/attendance", fd, true);
   },
-  getJob:    (id)               => request("GET", `/jobs/${id}`),
-  listJobs:  (type, limit = 10) => request("GET", `/jobs?${type ? `job_type=${type}&` : ""}limit=${limit}`),
+  getJob: (id) => request("GET", `/jobs/${id}`),
+  listJobs: (type, limit = 10) => request("GET", `/jobs?${type ? `job_type=${type}&` : ""}limit=${limit}`),
 
   // ── Registration ──────────────────────────────────────────────────────────
-  getClusters:   (job_id)                          => request("GET", `/register/${job_id}/clusters`),
-  faceImageUrl:  (path)                            => `${BASE_URL}/register/face-image?path=${encodeURIComponent(path)}`,
-  assignClusters:(job_id, subject_id, assignments) => request("POST", "/register/assign", { job_id, subject_id, assignments }),
+  getClusters: (job_id) => request("GET", `/register/${job_id}/clusters`),
+  faceImageUrl: (path) => `${BASE_URL}/register/face-image?path=${encodeURIComponent(path)}`,
+  assignClusters: (job_id, subject_id, assignments) => request("POST", "/register/assign", { job_id, subject_id, assignments }),
 
   // ── Attendance ────────────────────────────────────────────────────────────
-  getAttendanceByJob:    (job_id)           => request("GET", `/attendance/session/${job_id}`),
-  downloadReport:        (job_id)           => `${BASE_URL}/attendance/download/${job_id}`,
-  getAttendanceHistory:  (subject_id, limit = 10) => request("GET", `/attendance/history/${subject_id}?limit=${limit}`),
+  getAttendanceByJob: (job_id) => request("GET", `/attendance/session/${job_id}`),
+  downloadReport: (job_id) => `${BASE_URL}/attendance/download/${job_id}`,
+  getAttendanceHistory: (subject_id, limit = 10) => request("GET", `/attendance/history/${subject_id}?limit=${limit}`),
+  downloadConsolidated:  (subject_id) => `${BASE_URL}/attendance/consolidated/${subject_id}`,
 };
 
 export default api;

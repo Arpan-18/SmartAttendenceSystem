@@ -139,7 +139,7 @@ class User(Base):
     name       = Column(String, nullable=False)
     roll_no    = Column(String, nullable=True)   # students only
     role       = Column(Enum("teacher", "student", name="user_role"), nullable=False)
-    email      = Column(String, unique=True, nullable=False)
+    email      = Column(String, unique=True, nullable=True)   # nullable — students use roll_no
     password_hash = Column(String, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 

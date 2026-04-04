@@ -27,8 +27,9 @@ class Subject(Base):
     __tablename__ = "subjects"
 
     id = Column(Integer, primary_key=True, index=True)
-    name = Column(String, unique=True, nullable=False)
-    code = Column(String, unique=True, nullable=False)
+    name = Column(String, nullable=False)
+    code = Column(String, nullable=False)
+    teacher_id = Column(Integer, ForeignKey("users.id"), nullable=True)  # nullable for migration
     created_at = Column(DateTime, default=datetime.utcnow)
 
     students = relationship("Student", back_populates="subject")
@@ -139,7 +140,7 @@ class User(Base):
     name       = Column(String, nullable=False)
     roll_no    = Column(String, nullable=True)   # students only
     role       = Column(Enum("teacher", "student", name="user_role"), nullable=False)
-    email      = Column(String, unique=True, nullable=True)   # nullable — students use roll_no
+    email      = Column(String, unique=True, nullable=False)
     password_hash = Column(String, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 

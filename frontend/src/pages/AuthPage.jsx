@@ -188,12 +188,20 @@ export default function AuthPage() {
                 onBack={() => { setMode(pendingUserId ? (isTeacher ? "teacher-login" : "student-login") : "role"); setOtpCode(""); }}
               />
 
-              {/* Show OTP on screen */}
-              <div style={{ marginBottom: 24, padding: 20, background: "rgba(99,102,241,0.08)", border: "1px solid rgba(99,102,241,0.25)", borderRadius: 12, textAlign: "center" }}>
-                <div style={{ fontSize: 11, letterSpacing: 2, color: "#4a4a7a", marginBottom: 12 }}>YOUR ONE-TIME PASSWORD</div>
-                <div style={{ fontSize: 38, fontWeight: 800, letterSpacing: 12, color: "#a5b4fc" }}>{otpCode}</div>
-                <div style={{ fontSize: 10, color: "#3a3a5a", marginTop: 10 }}>Valid for 5 minutes</div>
-              </div>
+              {/* OTP display — shown on screen only if SMTP not configured or student */}
+              {otpCode ? (
+                <div style={{ marginBottom: 24, padding: 20, background: "rgba(99,102,241,0.08)", border: "1px solid rgba(99,102,241,0.25)", borderRadius: 12, textAlign: "center" }}>
+                  <div style={{ fontSize: 11, letterSpacing: 2, color: "#4a4a7a", marginBottom: 12 }}>YOUR ONE-TIME PASSWORD</div>
+                  <div style={{ fontSize: 38, fontWeight: 800, letterSpacing: 12, color: "#a5b4fc" }}>{otpCode}</div>
+                  <div style={{ fontSize: 10, color: "#3a3a5a", marginTop: 10 }}>Valid for 5 minutes</div>
+                </div>
+              ) : (
+                <div style={{ marginBottom: 24, padding: 20, background: "rgba(16,185,129,0.08)", border: "1px solid rgba(16,185,129,0.25)", borderRadius: 12, textAlign: "center" }}>
+                  <div style={{ fontSize: 22, marginBottom: 10 }}>📧</div>
+                  <div style={{ color: "#6ee7b7", fontSize: 13, fontWeight: 600 }}>OTP sent to your email</div>
+                  <div style={{ color: "#3a3a5a", fontSize: 11, marginTop: 6 }}>Check your inbox (and spam folder). Valid for 5 minutes.</div>
+                </div>
+              )}
 
               <Field
                 label="Enter OTP"

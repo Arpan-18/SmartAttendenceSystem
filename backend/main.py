@@ -1,3 +1,6 @@
+from dotenv import load_dotenv
+load_dotenv()   # must be before any os.getenv() calls
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
